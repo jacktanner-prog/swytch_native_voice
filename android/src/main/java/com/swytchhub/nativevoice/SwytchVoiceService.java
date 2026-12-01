@@ -116,6 +116,12 @@ public final class SwytchVoiceService extends Service {
     }
 
     private void handleAction(Intent intent) {
+        String expectedSid = intent.getStringExtra(SwytchIncomingCallActivity.EXTRA_CALL_SID);
+        if (expectedSid != null && (ACTION_ANSWER.equals(intent.getAction())
+                || ACTION_REJECT.equals(intent.getAction()))
+                && (pendingInvite == null || !expectedSid.equals(pendingInvite.getCallSid()))) {
+            return; // A stale lock-screen action must never affect a newer call.
+        }
         switch (intent.getAction()) {
             case ACTION_INCOMING: {
                 CallInvite incomingInvite = intent.getParcelableExtra(EXTRA_CALL_INVITE);
@@ -269,6 +275,14 @@ public final class SwytchVoiceService extends Service {
                 this, 101, launch,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
+        Intent callScreen = new Intent(this, SwytchIncomingCallActivity.class)
+                .putExtra(SwytchIncomingCallActivity.EXTRA_CALL_SID, pendingInvite.getCallSid())
+                .setData(android.net.Uri.parse("swytch-voice://incoming/" + pendingInvite.getCallSid()))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent fullScreenCall = PendingIntent.getActivity(
+                this, 106, callScreen,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
         PendingIntent answer = servicePendingIntent(ACTION_ANSWER, 102);
         PendingIntent decline = servicePendingIntent(ACTION_REJECT, 103);
 
@@ -279,7 +293,7 @@ public final class SwytchVoiceService extends Service {
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setOngoing(true)
-                .setFullScreenIntent(openApp, true)
+                .setFullScreenIntent(fullScreenCall, true)
                 .setContentIntent(openApp)
                 .addAction(0, "Decline", decline)
                 .addAction(0, "Answer", answer)
@@ -370,7 +384,9 @@ public final class SwytchVoiceService extends Service {
                 STATE.put("callSid", activeCall.getSid());
             }
         }
-        SwytchNativeVoicePlugin.emitFromNative(snapshot());
+        Map<String, Object> stateSnapshot = snapshot();
+        SwytchIncomingCallActivity.callStateChanged(stateSnapshot);
+        SwytchNativeVoicePlugin.emitFromNative(stateSnapshot);
     }
 
     static Map<String, Object> snapshot() {
