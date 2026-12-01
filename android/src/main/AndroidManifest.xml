@@ -12,6 +12,14 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <application>
+        <activity
+            android:name="com.swytchhub.nativevoice.SwytchIncomingCallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
         <service
             android:name="com.swytchhub.nativevoice.SwytchVoiceMessagingService"
             android:exported="false"
