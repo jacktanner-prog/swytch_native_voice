@@ -3,11 +3,14 @@ on:
   push:
     branches: [edric-default-calling-dec7]
   workflow_dispatch:
+concurrency:
+  group: edric-default-calling-validation
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   ios:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
