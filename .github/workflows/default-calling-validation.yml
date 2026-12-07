@@ -28,7 +28,10 @@ jobs:
           flutter test system_dial_request_test.dart
       - name: Compile full native plugin in generated iOS host
         run: |
+          flutter config --no-enable-swift-package-manager
           flutter create --platforms=ios --org com.swytchhub.qa /tmp/swytch_voice_host
           cd /tmp/swytch_voice_host
           flutter pub add 'swytch_native_voice:{"path":"'"$GITHUB_WORKSPACE"'"}'
+          ruby -e 'p="ios/Podfile";s=File.read(p);s=s.sub(/^#?\s*platform :ios,.*$/, "platform :ios, \u002715.5.0\u0027");s=s.gsub("use_frameworks!", "use_frameworks! :linkage => :static");File.write(p,s)'
+          ruby -e 'p="ios/Runner.xcodeproj/project.pbxproj";s=File.read(p).gsub(/IPHONEOS_DEPLOYMENT_TARGET = [^;]+;/, "IPHONEOS_DEPLOYMENT_TARGET = 15.5;");File.write(p,s)'
           flutter build ios --simulator --debug --no-codesign
