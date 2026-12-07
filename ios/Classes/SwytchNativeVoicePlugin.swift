@@ -1,6 +1,7 @@
 import AVFoundation
 import CallKit
 import Flutter
+import Intents
 import PushKit
 import TwilioVoice
 import UIKit
@@ -29,6 +30,7 @@ public final class SwytchNativeVoicePlugin: NSObject, FlutterPlugin, FlutterStre
   private var pendingOutgoingParameters: [String: String] = [:]
   private var muted = false
   private var onHold = false
+  private let systemDialRequest = SwytchSystemDialRequest()
 
   override init() {
     let configuration = CXProviderConfiguration(localizedName: "Swytch Mobile")
@@ -57,6 +59,7 @@ public final class SwytchNativeVoicePlugin: NSObject, FlutterPlugin, FlutterStre
       binaryMessenger: registrar.messenger()
     )
     registrar.addMethodCallDelegate(instance, channel: methodChannel)
+    registrar.addApplicationDelegate(instance)
     eventChannel.setStreamHandler(instance)
   }
 
@@ -66,6 +69,7 @@ public final class SwytchNativeVoicePlugin: NSObject, FlutterPlugin, FlutterStre
   ) -> FlutterError? {
     eventSink = events
     emitState()
+    notifyPendingSystemDialRequest()
     return nil
   }
 
@@ -79,6 +83,11 @@ public final class SwytchNativeVoicePlugin: NSObject, FlutterPlugin, FlutterStre
     switch call.method {
     case "isSupported":
       result(true)
+    case "takePendingDialRequest":
+      result(systemDialRequest.take())
+    case "clearPendingDialRequest":
+      systemDialRequest.clear()
+      result(nil)
     case "register":
       guard let token = arguments?["accessToken"] as? String, !token.isEmpty else {
         result(FlutterError(code: "invalid_token", message: "Missing access token", details: nil))
@@ -321,6 +330,50 @@ public final class SwytchNativeVoicePlugin: NSObject, FlutterPlugin, FlutterStre
         }
       }
     }
+  }
+
+  public func application(
+    _ application: UIApplication,
+    open url: URL,
+    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+  ) -> Bool {
+    guard let number = SwytchSystemDialRequest.phoneNumber(from: url) else { return false }
+    return acceptSystemDialRequest(number)
+  }
+
+  public func application(
+    _ application: UIApplication,
+    continue userActivity: NSUserActivity,
+    restorationHandler: @escaping ([Any]) -> Void
+  ) -> Bool {
+    let contacts: [INPerson]?
+    if let intent = userActivity.interaction?.intent as? INStartCallIntent {
+      guard intent.callCapability != .videoCall else { return false }
+      contacts = intent.contacts
+    } else if let intent = userActivity.interaction?.intent as? INStartAudioCallIntent {
+      contacts = intent.contacts
+    } else {
+      return false
+    }
+    guard let people = contacts, people.count == 1,
+          let handle = people.first?.personHandle,
+          handle.type == .phoneNumber,
+          let number = SwytchSystemDialRequest.phoneNumber(handle.value) else { return false }
+    return acceptSystemDialRequest(number)
+  }
+
+  private func acceptSystemDialRequest(_ number: String) -> Bool {
+    guard activeCall == nil, callInvite == nil, activeCallUUID == nil else { return false }
+    guard systemDialRequest.enqueue(number) else { return false }
+    notifyPendingSystemDialRequest()
+    return true
+  }
+
+  private func notifyPendingSystemDialRequest() {
+    guard systemDialRequest.hasPending() else { return }
+    // Dart consumes once after authentication/permission checks. Never call
+    // Twilio here, and never put the requested number in a log or push payload.
+    eventSink?(["type": "dialRequest", "state": "idle"])
   }
 
   private func emitState(type: String = "state", state: String? = nil, message: String? = nil) {
