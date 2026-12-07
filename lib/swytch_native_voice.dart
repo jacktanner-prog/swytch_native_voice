@@ -74,6 +74,24 @@ class SwytchNativeVoice {
   static Future<bool> isSupported() async =>
       await _methods.invokeMethod<bool>('isSupported') ?? false;
 
+  /// Consumes one short-lived system calling request; does not place a call.
+  /// Older plugins / Android do not implement the optional iPhone capability.
+  static Future<String?> takePendingDialRequest() async {
+    try {
+      return await _methods.invokeMethod<String>('takePendingDialRequest');
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  static Future<void> clearPendingDialRequest() async {
+    try {
+      await _methods.invokeMethod<void>('clearPendingDialRequest');
+    } on MissingPluginException {
+      // Keep older installed builds backward compatible.
+    }
+  }
+
   static Future<void> register({required String accessToken}) =>
       _methods.invokeMethod<void>('register', {'accessToken': accessToken});
 
