@@ -358,7 +358,8 @@ public final class SwytchNativeVoicePlugin: NSObject, FlutterPlugin, FlutterStre
     guard let people = contacts, people.count == 1,
           let handle = people.first?.personHandle,
           handle.type == .phoneNumber,
-          let number = SwytchSystemDialRequest.phoneNumber(handle.value) else { return false }
+          let value = handle.value,
+          let number = SwytchSystemDialRequest.phoneNumber(value) else { return false }
     return acceptSystemDialRequest(number)
   }
 
