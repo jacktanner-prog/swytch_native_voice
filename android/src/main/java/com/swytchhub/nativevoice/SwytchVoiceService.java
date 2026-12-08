@@ -66,6 +66,7 @@ public final class SwytchVoiceService extends Service {
     private boolean muted;
     private boolean onHold;
     private String lastTo;
+    private SwytchCallAudioSession callAudio;
 
     static {
         STATE.put("state", "idle");
@@ -77,6 +78,7 @@ public final class SwytchVoiceService extends Service {
     public void onCreate() {
         super.onCreate();
         createChannels();
+        callAudio = new SwytchCallAudioSession(this);
         // Some Android vendors expose broken hardware AEC/NS implementations
         // that crash inside the native WebRTC audio stack. Twilio supports
         // explicitly selecting its software processing before any call starts.
@@ -95,6 +97,7 @@ public final class SwytchVoiceService extends Service {
     @Override
     public void onDestroy() {
         SwytchAudioRoutes.clearOwnedSelection(this);
+        if (callAudio != null) callAudio.finish();
         super.onDestroy();
     }
 
@@ -227,6 +230,7 @@ public final class SwytchVoiceService extends Service {
                 .build();
         updateState("connecting", "connecting", null);
         startForegroundCompat(buildActiveNotification("Calling " + to), true);
+        callAudio.begin();
         activeCall = Voice.connect(this, options, callListener);
     }
 
@@ -247,6 +251,13 @@ public final class SwytchVoiceService extends Service {
                 .build();
         updateState("connecting", "connecting", null);
         startForegroundCompat(buildActiveNotification("Connecting call"), true);
+        try {
+            callAudio.begin();
+        } catch (RuntimeException error) {
+            pendingInvite.reject(this);
+            pendingInvite = null;
+            throw error;
+        }
         activeCall = pendingInvite.accept(this, acceptOptions, callListener);
         pendingInvite = null;
     }
@@ -362,6 +373,7 @@ public final class SwytchVoiceService extends Service {
     }
 
     private void stopVoiceService() {
+        if (callAudio != null) callAudio.finish();
         SwytchAudioRoutes.clearOwnedSelection(this);
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.cancel(NOTIFICATION_ID);
