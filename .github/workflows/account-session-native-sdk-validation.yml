@@ -1,0 +1,92 @@
+name: Account session native SDK validation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: account-session-native-sdk-validation
+  cancel-in-progress: false
+jobs:
+  native-sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e6d07f0e34741379813be6512373f48dde733de3
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        if: runner.os == 'Linux'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.7'
+          channel: stable
+          cache: true
+      - name: Prepare isolated SDK compile host
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/session-results"
+          test "$(git rev-parse HEAD)" = e6d07f0e34741379813be6512373f48dde733de3
+          git rev-parse HEAD > "$RUNNER_TEMP/session-results/source-commit.txt"
+          flutter --version --machine > "$RUNNER_TEMP/session-results/flutter-version.json"
+          flutter create --no-pub --platforms=android,ios --org com.vertexifycx.qa "$RUNNER_TEMP/session_host"
+          cd "$RUNNER_TEMP/session_host"
+          cat > pubspec.yaml <<EOF
+          name: session_host
+          publish_to: none
+          version: 1.0.0+1
+          environment:
+            sdk: '>=3.10.0 <4.0.0'
+          dependencies:
+            flutter:
+              sdk: flutter
+            firebase_core: 4.15.2
+            firebase_auth: 6.7.1
+            cloud_functions: 6.5.1
+            swytch_account_session_transfer:
+              path: $GITHUB_WORKSPACE/packages/swytch_account_session_transfer
+          flutter:
+            uses-material-design: true
+          EOF
+          cat > lib/main.dart <<'EOF'
+          import 'package:flutter/material.dart';
+          import 'package:swytch_account_session_transfer/account_resume.dart';
+          import 'package:swytch_account_session_transfer/swytch_account_session_transfer.dart';
+          SwytchExistingAccountResume compileReviewedResume() => SwytchExistingAccountResume();
+          Type compileReviewedTransfer() => SwytchAccountSessionTransfer;
+          void main() => runApp(const MaterialApp(home: Scaffold(body: Text('SDK compile fixture only'))));
+          EOF
+          flutter pub get
+          cp pubspec.lock "$RUNNER_TEMP/session-results/pubspec.lock"
+          if [ "$RUNNER_OS" = macOS ]; then
+            xcodebuild -version > "$RUNNER_TEMP/session-results/xcode-version.txt"
+            ruby -e 'p="ios/Runner.xcodeproj/project.pbxproj";s=File.read(p);s=s.gsub(/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/,"IPHONEOS_DEPLOYMENT_TARGET = 15.0;");File.write(p,s);p="ios/Podfile";if File.exist?(p);s=File.read(p);s=s.gsub(/^\s*#?\s*platform :ios,.*$/,"platform :ios, '\''15.0'\''");s="platform :ios, '\''15.0'\''\n"+s unless s.include?("platform :ios,");File.write(p,s);end'
+          fi
+          flutter analyze --no-pub --no-fatal-infos
+      - name: Compile native SDK adapter without signing or distribution
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd "$RUNNER_TEMP/session_host"
+          if [ "$RUNNER_OS" = macOS ]; then
+            flutter build ios --simulator --debug --no-codesign --no-pub 2>&1 | tee "$RUNNER_TEMP/session-results/native-compile.log"
+          else
+            flutter build apk --debug --no-pub 2>&1 | tee "$RUNNER_TEMP/session-results/native-compile.log"
+          fi
+          native_code=${PIPESTATUS[0]}
+          printf '{"exitCode":%s,"physicalDeviceAccepted":false,"currentSwytchHostAccepted":false,"distributionPerformed":false}\n' "$native_code" > "$RUNNER_TEMP/session-results/native-result.json"
+          exit "$native_code"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: account-session-native-${{ runner.os }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/session-results/
+          retention-days: 7
