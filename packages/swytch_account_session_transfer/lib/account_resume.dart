@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'src/account_resume_policy.dart';
+export 'src/account_resume_policy.dart' show SwytchAccountResumeResult;
 import 'swytch_account_session_transfer.dart';
 
 // Host integration candidate only. The host establishes named Firebase Auth
