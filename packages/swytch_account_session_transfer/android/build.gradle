@@ -1,0 +1,22 @@
+group 'com.vertexifycx.swytch.accountsession'
+version '0.1.0'
+apply plugin: 'com.android.library'
+def core = findProject(':firebase_core')
+if (core == null || !core.properties['FirebaseSDKVersion']) {
+    throw new GradleException('The existing firebase_core SDK version is required.')
+}
+def bomVersion = rootProject.ext.has('FlutterFire') && rootProject.ext.get('FlutterFire')['FirebaseSDKVersion'] ? rootProject.ext.get('FlutterFire')['FirebaseSDKVersion'] : core.properties['FirebaseSDKVersion']
+android {
+    namespace 'com.vertexifycx.swytch.accountsession'
+    compileSdkVersion 34
+    defaultConfig { minSdkVersion 23 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation platform("com.google.firebase:firebase-bom:${bomVersion}")
+    implementation 'com.google.firebase:firebase-auth'
+    implementation 'androidx.annotation:annotation:1.7.0'
+}
